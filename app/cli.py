@@ -599,7 +599,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("notify-test", help="send a test push").set_defaults(func=cmd_notify_test)
 
-    bs = sub.add_parser("bets-sync", help="sync the paper ledger with Jianguoyun WebDAV")
+    bs = sub.add_parser("bets-sync", help="sync the paper ledger with the self-hosted WebDAV")
     bs.add_argument("--check", action="store_true", help="show config/coverage only")
     bs.add_argument("--force", action="store_true", help="push the ledger even if unchanged")
     bs.add_argument("--push-static", action="store_true", help="also push site/data/static.json (CI use)")

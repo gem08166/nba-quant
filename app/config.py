@@ -167,7 +167,7 @@ HOOPS_API_KEY = os.getenv("HOOPS_API_KEY", "")
 # NBAQ_WEBDAV_URL 例：https://43.162.117.228:9443/nbaq-dav/
 # NBAQ_WEBDAV_CA 可选：自签证书路径（不填则按系统 CA 校验；填了用它做信任锚）。
 # NBAQ_WEBDAV_VERIFY=0 可完全跳过证书校验（仅供临时排障，不建议长期用）。
-WEBDAV_URL = os.getenv("NBAQ_WEBDAV_URL", "https://dav.jianguoyun.com/dav/")
+WEBDAV_URL = os.getenv("NBAQ_WEBDAV_URL", "")
 WEBDAV_USER = os.getenv("NBAQ_WEBDAV_USER", "")
 WEBDAV_PASS = os.getenv("NBAQ_WEBDAV_PASS", "")
 WEBDAV_CA = os.getenv("NBAQ_WEBDAV_CA", "")

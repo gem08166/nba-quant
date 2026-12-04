@@ -1,9 +1,9 @@
-"""坚果云 WebDAV 最小客户端（httpx）。
+"""WebDAV 最小客户端（httpx），默认对接自有 VPS 上的 nginx dav-ext。
 
 只用到 PUT / GET / MKCOL / PROPFIND / MOVE / DELETE 六个动作，够台账同步用。
-坚果云不返回 CORS 头，所以这层只能跑在服务端（本机 API/watch），浏览器直连必挂。
+这层只能跑在服务端（本机 API/watch 与 VPS 哨兵），浏览器直连有 CORS/证书问题。
 
-路径约定（相对 WEBDAV_URL，默认 https://dav.jianguoyun.com/dav/）：
+路径约定（相对 NBAQ_WEBDAV_URL，本机默认 https://43.162.117.228:9443/nbaq-dav/）：
     nbaq/bets.json        合并后的全量台账（PC 每轮推送，手机可导入）
     nbaq/inbox/*.json     手机导出的台账片段，PC 拉取合并后移入 done/
 """
