@@ -51,3 +51,5 @@ deploy/*.png
 
 # 根目录误提交的临时截图
 /login-state.png
+# root-level stray db (real db in data/, not committed)
+/nba.db
