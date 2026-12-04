@@ -1990,3 +1990,29 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
   清理撞车模拟单 5 笔；333 余额 82.16 → 78.56（与近两日 −3.60u 一致）。
 - **操作提示**：权威导入后若怀疑云端还有旧值，直接 `bets-sync --force`
   现在安全（非权威拉取不会再翻转结果）；急用时也可只推不拉（跳过云端合并）。
+
+**10.104（2026-12-04）WebDAV 从坚果云迁到自有 VPS（自签证书 + nginx dav-ext）**
+
+- **起因**：坚果云免费流量额度耗尽，`TrafficRateExhausted — The free rate is 25
+  while you want to consume 112569`；上传/PROPFIND 正常，**任何 GET 都 403**，
+  导致本机 `bets-sync` 与 CI 同步步骤全红。
+- **服务端**：VPS `43.162.117.228` 装 `libnginx-mod-http-dav-ext`，在
+  `/etc/nginx/snippets/nbaq-dav.conf` 暴露 `location /nbaq-dav/`
+  （`alias /var/www/nbaq-dav/`，`auth_basic` + htpasswd `nbaq`，PUT/GET/DELETE/
+  MKCOL/COPY/MOVE/PROPFIND），挂在面板的 8443 与 9443 两个 server 上。
+  - 坑：`sui-https` 有 server 级 IP 白名单，`/nbaq-dav/` 必须在 location 内
+    写 `allow all;` 才能覆盖继承，否则一律 403。
+  - 访问路径：`https://43.162.117.228:9443/nbaq-dav/`（`/nbaq` 目录布局不变：
+    `bets.json`、`static.json`、`deleted.json`、`inbox/`、`sentinel/`）。
+- **客户端**：`app/config.py` 新增 `NBAQ_WEBDAV_CA`/`NBAQ_WEBDAV_VERIFY`，
+  `webdav._client()` 优先用 CA 文件做信任锚；自签证书已入库
+  `scripts/nbaq-webdav-ca.crt`（CN/SAN = 43.162.117.228）。顺手修了
+  `list_files` 把目录 href 当文件的 bug（PROPFIND 的 collection 以 `/` 结尾）。
+- **VPS 哨兵**：`/etc/nbaq/sentinel.env` 指向 `http://127.0.0.1:8443/nbaq-dav/`
+  （本机回环，不走公网 TLS），重启后一轮 `uploaded=True`。
+- **CI**：两条 workflow 增加 `NBAQ_WEBDAV_URL`/`NBAQ_WEBDAV_CA`，并在
+  `odds-refresh` 里给同步步骤加 `continue-on-error: true`——同步挂了不再阻断
+  Pages 部署与 data 分支持久化。
+- **验证**：本机 PUT/GET/LIST/MOVE/DELETE 全通；`sentinel-pull --days 3`、
+  `bets-sync --force`、`bets-sync --push-static` 均成功；GitHub secrets 已用
+  API 更新为 `nbaq` + 新密码。
