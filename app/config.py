@@ -112,7 +112,14 @@ INJURY_GATE_POINTS = float(os.getenv("NBAQ_INJURY_GATE_POINTS", "3.0"))
 INJURY_GATE_UNSCORED_PLAYED = int(os.getenv("NBAQ_INJURY_GATE_UNSCORED_PLAYED", "1"))
 INJURY_GATE_UNRESOLVED = int(os.getenv("NBAQ_INJURY_GATE_UNRESOLVED", "2"))
 
-ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+# ESPN 旧域名 site.api.espn.com 自 2026-12-04 起对本机与 VPS 同时返回 403
+# （Akamai Access Denied，换 UA/Referer 均无效）；站点前端实际走
+# site.web.api.espn.com，接口路径与返回完全一致，故默认切到新域名。
+# 保留 NBAQ_ESPN_BASE 环境变量，便于日后再次切换而不改代码。
+ESPN_BASE = os.getenv(
+    "NBAQ_ESPN_BASE",
+    "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba",
+)
 USER_AGENT = "nba-quant-personal/0.1 (research)"
 REQUEST_TIMEOUT = float(os.getenv("NBAQ_TIMEOUT", "25"))
 REQUEST_SLEEP = float(os.getenv("NBAQ_SLEEP", "0.25"))
