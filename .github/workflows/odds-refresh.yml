@@ -23,8 +23,12 @@ env:
   # 三方各耗各的额度撑不到 12 月重置。CI 只留 ESPN 刷新 Pages 看板。
   HOOPS_API_KEY: ${{ secrets.HOOPS_API_KEY }}
   NBAQ_NTFY_TOPIC: ${{ secrets.NBAQ_NTFY_TOPIC }}
+  # 2026-12-04：WebDAV 切自有 VPS（坚果云免费下载额度耗尽）。
+  # GitHub Secrets 里的 USER/PASS 需改成 VPS 的 nbaq / 新密码。
+  NBAQ_WEBDAV_URL: https://43.162.117.228:9443/nbaq-dav/
   NBAQ_WEBDAV_USER: ${{ secrets.NBAQ_WEBDAV_USER }}
   NBAQ_WEBDAV_PASS: ${{ secrets.NBAQ_WEBDAV_PASS }}
+  NBAQ_WEBDAV_CA: ${{ github.workspace }}/scripts/nbaq-webdav-ca.crt
 
 jobs:
   tick:
@@ -75,7 +79,10 @@ jobs:
         run: python -m scripts.export_static --out site
 
       # 坚果云数据通道：手机 APK 优先从这里拉 static.json / bets.json / 推快照
-      - name: Jianguoyun sync (static + ledger + phone snapshots)
+      # WebDAV 同步是「尽力而为」：Secrets 没更新时只警告，不阻断
+      # Pages 部署与 data 分支持久化（2026-12-04 坚果云额度耗尽事故后调整）。
+      - name: WebDAV sync (static + ledger + phone snapshots)
+        continue-on-error: true
         run: python -m app.cli bets-sync --push-static --authoritative-remote
 
       - name: Upload Pages artifact

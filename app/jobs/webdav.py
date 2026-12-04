@@ -14,7 +14,13 @@ import time
 
 import httpx
 
-from ..config import WEBDAV_PASS, WEBDAV_URL, WEBDAV_USER
+from ..config import (
+    WEBDAV_CA,
+    WEBDAV_PASS,
+    WEBDAV_URL,
+    WEBDAV_USER,
+    WEBDAV_VERIFY,
+)
 
 FOLDER = "nbaq"
 LEDGER = f"{FOLDER}/bets.json"
@@ -35,11 +41,15 @@ def enabled() -> bool:
 
 
 def _client() -> httpx.Client:
+    # 自有 VPS 用自签证书：优先用 NBAQ_WEBDAV_CA 指定的证书做信任锚，
+    # 否则按 NBAQ_WEBDAV_VERIFY 决定是否校验（默认校验）。
+    verify: bool | str = WEBDAV_CA or WEBDAV_VERIFY
     return httpx.Client(
         auth=(WEBDAV_USER, WEBDAV_PASS),
         headers={"User-Agent": "nba-quant-sync/0.1"},
         timeout=30.0,
         follow_redirects=True,
+        verify=verify,
     )
 
 
@@ -159,9 +169,12 @@ def list_files(path: str) -> list[str]:
     files: list[str] = []
     for href in hrefs:
         href = href.strip()
+        # 目录 href 以 / 结尾；必须在 rstrip 之前判断，否则会把 done/ 之类的
+        # 子目录当成文件，后续 get_text 会拿到 403/301。
+        is_collection = href.endswith("/")
         rel = href[len(prefix):].lstrip("/") if href.startswith(prefix) else href.lstrip("/")
         rel = rel.rstrip("/")
-        if not rel or rel == path.rstrip("/") or rel.endswith("/"):
+        if is_collection or not rel or rel == path.rstrip("/"):
             continue
         # 只要是目录下的直接子项且不是目录本身
         if "/" not in rel[len(path.rstrip("/")) + 1:] and rel != path.rstrip("/"):

@@ -27,8 +27,12 @@ env:
   # （单书源刷新 Pages 看板足够），9 家共识由本机与 VPS 各自 4h 节奏维护。
   HOOPS_API_KEY: ${{ secrets.HOOPS_API_KEY }}
   NBAQ_NTFY_TOPIC: ${{ secrets.NBAQ_NTFY_TOPIC }}
+  # 2026-12-04：WebDAV 切自有 VPS（坚果云免费下载额度耗尽）。
+  # GitHub Secrets 里的 USER/PASS 需改成 VPS 的 nbaq / 新密码。
+  NBAQ_WEBDAV_URL: https://43.162.117.228:9443/nbaq-dav/
   NBAQ_WEBDAV_USER: ${{ secrets.NBAQ_WEBDAV_USER }}
   NBAQ_WEBDAV_PASS: ${{ secrets.NBAQ_WEBDAV_PASS }}
+  NBAQ_WEBDAV_CA: ${{ github.workspace }}/scripts/nbaq-webdav-ca.crt
 
 jobs:
   refresh:
