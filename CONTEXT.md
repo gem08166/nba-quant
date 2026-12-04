@@ -2016,3 +2016,23 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
 - **验证**：本机 PUT/GET/LIST/MOVE/DELETE 全通；`sentinel-pull --days 3`、
   `bets-sync --force`、`bets-sync --push-static` 均成功；GitHub secrets 已用
   API 更新为 `nbaq` + 新密码。
+
+**10.105（2026-12-04）好体育镜像恢复：API 主机换代 + checksum 改为运行时发现**
+
+- **起因**：旧镜像的 API 主机 `0062zyayk-...dovpkzr.com`、`gle-nwapi.irkcx.com`
+  DNS 已失效，`gle-nwapi.oszxcb.com` 证书域名不匹配，`live_odds` 长期为空。
+  用户给出新盘口地址 `39484.app`。
+- **新机制**：新版白标把 API 地址和 checksum 放进页面 `window._env_` /
+  `/api/v1/env`（`__c` 字段用 nonce 做流密码加密）。实测可用组合：
+  - `333fzwno98.app` → `https://gle-nwapi.esponfcl30200.app`
+  - `39484.app` → `https://war-nwapi.fbbaehey30202.app`
+  checksum **每次页面加载轮换**（写在 `/client.js?n=...` 的
+  `window._env_["x-checksum"]`），不能静态写死。
+- **改动**：`app/ingest/hao.py` 的 `MIRRORS` 换成上面两套；新增
+  `_ensure_checksum`（TTL 600s，失败即清空重取），`_discover_checksum`
+  支持从 `client.js` 解析；旧的 39374 保留作最后兜底。
+- **验证**：`fetch_nba_matches()` 返回 4 场（PHI@ATL、SA@DAL、BOS@DET、MEM@POR），
+  `parse_market` 正常解析 ml/ah/ou；`store_nba_odds` 对 12-04、12-05 各写入
+  12 条 `book='hao-tiyu'`；`pytest` 345 passed。
+- **注意**：`x-checksum` 里的域名必须用**网页镜像域名**（如 39484.app），
+  不是 API 主机；用 API 主机签名会 403。

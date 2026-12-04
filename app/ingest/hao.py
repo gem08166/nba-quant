@@ -1,21 +1,23 @@
 from __future__ import annotations
 
-"""好体育（39374.app）第二盘口源客户端。
+"""好体育（繁体白标）第二盘口源客户端。
 
-逆向自 2026-11-03 的公开网页（个人研究用途，只读赔率，不注册不登录）：
+逆向自公开网页（个人研究用途，只读赔率，不注册不登录）：
 - `sport/tournament/info?sid=2`（篮球）：返回所有篮球联赛，每个联赛内嵌 matches 列表
 - `sport/match/simple?sid=2&iidList=...&inplay=false`：单场盘口
 - 鉴权：`x-checksum = base64("<checksum-hex>|<镜像域名>|<uuid>|<毫秒>|")`
 
-多镜像（2026-11-03 实测）：39374.app（api: 0062zyayk-nwapi-wap-dcdn.dovpkzr.com）与
-333ty331.app（api: gle-nwapi.irkcx.com）是同一白标产品的两个部署实例，端点路径、
-数据完全一致，仅 checksum-hex 按域名绑定。`_get` 会跨镜像自动故障转移，并从
-镜像首页 HTML 自动发现新的 checksum（防轮换）。
+2026-12-04 更新：旧 API 主机（dovpkzr/irkcx）DNS 已失效，新站点把 API 地址与
+checksum 藏在页面 `window._env_` + `/api/v1/env`（加密）里。当前可用组合：
+- 333fzwno98.app → api gle-nwapi.esponfcl30200.app（333 同款白标）
+- 39484.app      → api war-nwapi.fbbaehey30202.app（用户提供的新盘口地址）
+checksum 每次页面加载都会轮换（在 client.js 里），所以不再静态配置，改为按 TTL
+自动从镜像发现；失败时立即重取。`_get` 仍跨镜像自动故障转移。
 
 风险与对策（务必了解）：
 - 镜像域名 / checksum 机制随时可能变化 —— 所有失败都应被上层吞掉降级，绝不阻塞主流程
 - 亚盘水位是港式赔率（0.89 = 净回报 0.89），欧赔 = 1 + 水位
-- 域名是数字镜像，换域名时只需改 BASE
+- 域名是数字镜像，换域名时只需改 MIRRORS
 
 盘口结构（market 字段）：
   ml    {h, a}                     独赢（欧赔，含商家水位）
@@ -37,33 +39,35 @@ import httpx
 from ..config import REQUEST_SLEEP, REQUEST_TIMEOUT
 from ..timeutil import eastern_date
 
-BASE = "https://0062zyayk-nwapi-wap-dcdn.dovpkzr.com"
+BASE = "https://war-nwapi.fbbaehey30202.app"
 CHECKSUM_HEX = "33069054802374b169bef34b3c4520e4ab9675165286e92cdbf06ab46920a7a5"
 UUID = "2f9bb3caad4e79bb0ad93de3d5b17f06"
+# checksum 每次页面加载都会换（写在 client.js 的 window._env_ 里），
+# 缓存 10 分钟；失败时立即重取。
+CHECKSUM_TTL = 600
 
-# 同一白标产品（tiger-fluid）的多个镜像域名。数据完全一致（2026-11-03 实测：
-# 39374.app 与 333ty331.app 的 NBA 盘口逐字节相同），但 checksum-hex 与 API
-# 主机按部署实例绑定。镜像随时会换：优先自动从页面 HTML 发现 checksum，
-# 失败再用静态配置；逐个尝试直到成功。
+# 同一白标产品（tiger-fluid / 好体育）的多个镜像域名。数据一致，但 API 主机与
+# checksum 按部署实例绑定。2026-12-04 实测：
+#   333fzwno98.app → gle-nwapi.esponfcl30200.app
+#   39484.app      → war-nwapi.fbbaehey30202.app（用户提供的新地址）
+# 旧镜像（39374/333ty331）的 API 主机 DNS 已失效，保留作最后兜底。
 MIRRORS = [
     {
-        # 2026-11-18 实测可用（333 体育主站同款白标）：端点 /product/business/sport/...，
-        # 页面 HTML 不内嵌 checksum，静态值来自浏览器请求头（x-checksum 解码），
-        # 失效时用浏览器 hook setRequestHeader 重新取一次即可。
+        # 333 体育主站同款白标（网页登录态在 333fzwno98.app，顺手用它取盘口）。
         "web": "https://333fzwno98.app",
-        "api": "https://gle-nwapi.oszxcb.com",
-        "checksum": "0b561624d692ff9fc03aa9f4289ed369e2e0d0f4c06ff1f89f5063a6eadb4a04",
-        "uuid": "1ca324f66d49eeffca6a62263ce23f72",
+        "api": "https://gle-nwapi.esponfcl30200.app",
+        "checksum": "",
+    },
+    {
+        # 2026-12-04 用户提供的盘口地址（同一产品的另一个部署实例）。
+        "web": "https://39484.app",
+        "api": "https://war-nwapi.fbbaehey30202.app",
+        "checksum": "",
     },
     {
         "web": "https://39374.app",
         "api": "https://0062zyayk-nwapi-wap-dcdn.dovpkzr.com",
         "checksum": "33069054802374b169bef34b3c4520e4ab9675165286e92cdbf06ab46920a7a5",
-    },
-    {
-        "web": "https://333ty331.app",
-        "api": "https://gle-nwapi.irkcx.com",
-        "checksum": "ae5a7b090bd7c8adefd36c3efe7013933daa929b1eb562d15388f341341515cb",
     },
 ]
 
@@ -80,17 +84,42 @@ class HaoError(RuntimeError):
 
 
 def _discover_checksum(client: httpx.Client, web: str) -> str | None:
-    """从镜像首页 HTML 里自动发现该域名绑定的 checksum hex。"""
+    """从镜像页面自动发现当前有效的 checksum hex。
+
+    两种形态：
+    - 旧版镜像：`/sportEvents` HTML 内嵌 `"x-checksum":"<hex>"`；
+    - 新版镜像（333fzwno98 / 39484）：HTML 只给 nonce，checksum 在 client.js 的
+      `window._env_["x-checksum"]="<hex>"` 里，每次页面加载轮换。
+    """
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0"}
     try:
-        resp = client.get(
-            f"{web}/sportEvents",
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0"},
-            timeout=REQUEST_TIMEOUT,
+        resp = client.get(f"{web}/sportEvents", headers=ua, timeout=REQUEST_TIMEOUT)
+        html = resp.text
+        match = re.search(r'"x-checksum":"([0-9a-f]{32,80})"', html)
+        if match:
+            return match.group(1)
+        js = re.search(r'<script[^>]+src="([^"]*client\.js[^"]*)"', html)
+        if not js:
+            return None
+        js_url = js.group(1) if js.group(1).startswith("http") else f"{web}{js.group(1)}"
+        js_resp = client.get(js_url, headers=ua, timeout=REQUEST_TIMEOUT)
+        found = re.search(
+            r'window\._env_\["x-checksum"\]\s*=\s*"([0-9a-f]{32,80})"', js_resp.text
         )
-        match = re.search(r'"x-checksum":"([0-9a-f]{32,80})"', resp.text)
-        return match.group(1) if match else None
+        return found.group(1) if found else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _ensure_checksum(client: httpx.Client, mirror: dict) -> None:
+    """按 TTL 刷新 checksum（空值 / 过期 / 上次失败后都会重取）。"""
+    ts = float(mirror.get("checksum_ts") or 0)
+    if mirror.get("checksum") and time.time() - ts < CHECKSUM_TTL:
+        return
+    discovered = _discover_checksum(client, mirror["web"])
+    if discovered:
+        mirror["checksum"] = discovered
+        mirror["checksum_ts"] = time.time()
 
 
 def _headers(mirror: dict) -> dict:
@@ -126,6 +155,7 @@ def _get(path: str, params: dict) -> dict:
         with httpx.Client(timeout=REQUEST_TIMEOUT) as client:
             for mirror in order:
                 try:
+                    _ensure_checksum(client, mirror)
                     gap = time.time() - _last_request_at
                     if gap < REQUEST_SLEEP:
                         time.sleep(REQUEST_SLEEP - gap)
@@ -139,10 +169,9 @@ def _get(path: str, params: dict) -> dict:
                     return data.get("data") or {}
                 except Exception as exc:  # noqa: BLE001 - try next mirror
                     last_error = exc
-                    # checksum 可能随时间轮换：刷新该镜像的静态值再试下一次
-                    discovered = _discover_checksum(client, mirror["web"])
-                    if discovered:
-                        mirror["checksum"] = discovered
+                    # checksum 可能随时间轮换：清掉缓存，下次请求前重取
+                    mirror["checksum"] = ""
+                    mirror["checksum_ts"] = 0
         raise HaoError(f"all hao mirrors failed: {last_error}")
     except HaoError:
         raise
