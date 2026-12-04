@@ -2036,3 +2036,14 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
   12 条 `book='hao-tiyu'`；`pytest` 345 passed。
 - **注意**：`x-checksum` 里的域名必须用**网页镜像域名**（如 39484.app），
   不是 API 主机；用 API 主机签名会 403。
+
+**10.106（2026-12-04）本机 watch 改为「只在明确指令下开启」**
+
+- **用户规则**：本机 `watch` 不再随开机/守护自动启动，必须由用户说「开 watch」
+  才启动；未授权时保持停止。
+- **实现**：新增停机标志 `data/watch.off`（本机状态，不入库）：
+  - `watch_guard` 见到标志就只记录 `paused`，不再自动拉起 watch；
+  - `alive_monitor` 把这种情况判为正常（`paused by data/watch.off`），不发告警；
+  - `scripts\watch-ctl.ps1 stop` 写标志、`start` 清标志并立即启动。
+- **当前状态**：watch 已停，`watch_guard` 在跑但处于 paused；serve(8000) 与
+  CL 计划任务不受影响。要恢复自动化时：`watch-ctl.ps1 start` 或明确指令。

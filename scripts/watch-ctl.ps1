@@ -13,6 +13,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $py = Join-Path $root ".venv\Scripts\pythonw.exe"
 $log = Join-Path $root "data\watch.log"
+$off = Join-Path $root "data\watch.off"
 
 function Get-WatchProcesses {
     Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
@@ -25,6 +26,7 @@ function Show-Ids($procs) {
 
 switch ($Action) {
     "start" {
+        if (Test-Path $off) { Remove-Item $off -Force }
         $procs = Get-WatchProcesses
         if ($procs) { Write-Output ("already running: " + (Show-Ids $procs)); return }
         if (-not (Test-Path $py)) { throw "pythonw not found: $py" }
@@ -36,6 +38,7 @@ switch ($Action) {
         else { Write-Output "start failed - check data\watch.log" }
     }
     "stop" {
+        Set-Content -Path $off -Value ("stopped manually " + (Get-Date -Format "yyyy-MM-dd HH:mm:ss")) -Encoding ASCII
         $procs = Get-WatchProcesses
         if (-not $procs) { Write-Output "not running"; return }
         $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
@@ -47,6 +50,7 @@ switch ($Action) {
         & $PSCommandPath -Action start
     }
     "status" {
+        if (Test-Path $off) { Write-Output "paused: data\watch.off exists (guard will not auto-start)" }
         $procs = Get-WatchProcesses
         if ($procs) { Write-Output ("running: " + (Show-Ids $procs)) }
         else { Write-Output "not running" }

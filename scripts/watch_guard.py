@@ -18,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "data" / "watch-guard.log"
 INTERVAL = 120
+# 手动停机标志：存在时守护不自动拉起 watch（用户要求 watch 只在明确指令下开启）。
+OFF_FLAG = ROOT / "data" / "watch.off"
 
 # pythonw 下 sys.stdout 是 None（无控制台），reconfigure 会直接抛异常把守护进程杀死
 for _stream in (sys.stdout, sys.stderr):
@@ -82,8 +84,18 @@ def start_watch() -> None:
 
 def main() -> None:
     log("watch guard started")
+    paused = False
     while True:
         try:
+            if OFF_FLAG.exists():
+                if not paused:
+                    log("watch paused by data/watch.off - not auto-starting")
+                    paused = True
+                time.sleep(INTERVAL)
+                continue
+            if paused:
+                log("watch.off removed - guard resumed")
+                paused = False
             if not watch_running():
                 log("watch down -> restarting")
                 start_watch()

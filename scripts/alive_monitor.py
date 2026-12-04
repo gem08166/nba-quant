@@ -99,7 +99,13 @@ def _python_cmdlines() -> str | None:
 
 
 def check_watch() -> tuple[bool, str]:
-    """watch 存活：进程列表含 app.cli watch。"""
+    """watch 存活：进程列表含 app.cli watch。
+
+    用户要求 watch 只在明确指令下开启：`data/watch.off` 存在时视为
+    主动停机，不算异常（也不发告警）。
+    """
+    if (DATA_DIR / "watch.off").exists():
+        return True, "paused by data/watch.off"
     out = _python_cmdlines()
     if out is None:
         return True, "process list unavailable (assume ok)"
