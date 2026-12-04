@@ -470,7 +470,7 @@ def run(interval: float | None = None, with_ingest: bool = True, once: bool = Fa
                 print(f"[watch] settle failed: {exc}")
                 loop_failed = True
 
-            # 台账 ← 坚果云（配置了 WebDAV 才跑）。本机只拉不推：CI 是权威台账
+            # 台账 ← 自有 VPS WebDAV（配置了 WebDAV 才跑）。本机只拉不推：CI 是权威台账
             # （它刚结算完并推送过），本机回推会拿较少的注单集覆盖云端。
             # 本机要把注单上云，走 CLI：python -m app.cli bets-sync --force。
             try:
