@@ -2047,3 +2047,35 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
   - `scripts\watch-ctl.ps1 stop` 写标志、`start` 清标志并立即启动。
 - **当前状态**：watch 已停，`watch_guard` 在跑但处于 paused；serve(8000) 与
   CL 计划任务不受影响。要恢复自动化时：`watch-ctl.ps1 start` 或明确指令。
+
+**10.107（2026-12-09）全量迁移到 VPS：本机停跑，watch/serve 常驻服务器**
+
+- **用户决策**：本机不再跑任何常驻任务，watch + serve 全部迁到 VPS
+  `43.162.117.228`（Debian 13 / Python 3.13.5 / 2G 内存），本机只保留代码仓库
+  与历史库备份。
+- **安全边界（沿用 10.97）**：VPS **不访问 333 / hao**——实测 `gle-nwapi.*`
+  从机房 IP 请求 API 一律 403（ESA / Cloudflare），且属既定的合规边界。
+  因此 VPS 侧设 `NBAQ_SENTINEL_CLEAN=1`，只跑 ESPN + The Odds API + Hoops。
+  之前 `store_live_odds`（滚球快照）没受该开关约束，已补 gate（commit `915a715`）。
+- **部署方式**：`/opt/nba-quant` 用 `git clone` 最新 main + `rsync` 覆盖，
+  排除 `.venv` / `data` / `site` / `.env`；凭据只放 `/etc/nbaq/watch.env`（600），
+  代码目录**不放 .env**（config 的 `load_dotenv(override=True)` 会让它覆盖
+  EnvironmentFile，等于泄密）。
+- **服务**：`nba-quant-watch.service`（Restart=always，MemoryMax=900M）、
+  `nba-quant-serve.service`（127.0.0.1:8000，MemoryMax=600M）；
+  原 `nbaq-sentinel.service` 已 stop + disable（watch 覆盖了它的职责）。
+- **面板外网访问**：云防火墙只放行 9443/8443，8000 不通。在既有 `sui-https`
+  （9443）加 `location /nbaq-panel/` 反代到 127.0.0.1:8000，并单独加
+  `auth_basic`（复用 `/etc/nginx/.htpasswd-nbaq`，即 WebDAV 的 `nbaq` 账号）——
+  server 级 IP 白名单对移动网络（IPv6）不友好，用 basic auth 覆盖。
+  访问：`https://43.162.117.228:9443/nbaq-panel/`。
+- **数据**：本机库（与 data 分支一致，132 单 / −22.16u）上传覆盖 VPS 旧库
+  （旧库是哨兵自己 settle 的 −23.36，偏差 1.20u）。`bets-sync` 走
+  `http://127.0.0.1:8443/nbaq-dav/` 回环，验证 pull 正常。
+- **本机清理**：`data/watch.off` 已写；`startup` 里的 `nbaq-serve.vbs` /
+  `nbaq-watch.vbs` 移到 `data/startup-disabled-*.txt`；两个守护进程已杀；
+  8000 已关闭。恢复方法见 `scripts/watch-ctl.ps1 start` / `serve-ctl.ps1 start`。
+- **备份策略**：VPS 库备份保留 4 份（`NBAQ_BACKUP_KEEP=4`），单份 120MB，
+  目录约 480MB；磁盘 39G 用 14%。
+- **未解决**：本机 GitHub 直连不稳（`github.com:443` 连接重置，`api.github.com`
+  正常），本次两个 commit 用 token URL 推送成功；VPS 侧 git 正常。
