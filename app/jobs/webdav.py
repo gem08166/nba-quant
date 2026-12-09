@@ -37,7 +37,8 @@ SENTINEL = f"{FOLDER}/sentinel"
 
 
 def enabled() -> bool:
-    return bool(WEBDAV_USER and WEBDAV_PASS)
+    """三项齐全才算启用：URL 缺失时不应去拼相对路径（会报 missing protocol）。"""
+    return bool(WEBDAV_URL and WEBDAV_USER and WEBDAV_PASS)
 
 
 def _client() -> httpx.Client:
