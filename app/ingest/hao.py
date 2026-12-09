@@ -54,14 +54,18 @@ CHECKSUM_TTL = 600
 MIRRORS = [
     {
         # 333 体育主站同款白标（网页登录态在 333fzwno98.app，顺手用它取盘口）。
+        # 2026-12-09：前端 CDN 换代到 gle-tiger-fluid.nesq11gm.com，API 主机随之
+        # 变成 gle-nwapi.nesq11gm.com；旧主机（esponfcl30200 / fbbaehey30202）
+        # 现在对 API 路径一律 403（Cloudflare），必须跟着换。
         "web": "https://333fzwno98.app",
-        "api": "https://gle-nwapi.esponfcl30200.app",
+        "api": "https://gle-nwapi.nesq11gm.com",
         "checksum": "",
     },
     {
         # 2026-12-04 用户提供的盘口地址（同一产品的另一个部署实例）。
+        # 2026-12-09：API 主机也随之换代为 gle-nwapi.fbbaehey30202.app。
         "web": "https://39484.app",
-        "api": "https://war-nwapi.fbbaehey30202.app",
+        "api": "https://gle-nwapi.fbbaehey30202.app",
         "checksum": "",
     },
     {
