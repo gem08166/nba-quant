@@ -2137,3 +2137,23 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
   凭据列表只剩 `gem08166` 一条，remote URL 不含 token。
 - **教训**：以后 GitHub 抽风只重试普通 `git push`，**不要**把 token 拼进
   remote URL——GCM 会把它当账号存下来，且不会自动清理。
+
+**10.111（2026-12-09）「请检查 ESPN 接口」是误报：NBA 全联盟休赛日**
+
+- **告警原文**：`ALERT: 赛程 2026-12-09 连续 6 轮拉到 0 场比赛，请检查 ESPN 接口`（ntfy）。
+- **核查**：ESPN 接口完全正常——原始响应的 `leagues` 是 `NBA`、
+  `events` 是空数组；前后日期都有比赛（12-07 四场、12-08 两场、
+  **12-10 十三场**、12-11 一场）。2026-12-09 是联盟排定的休赛日。
+- **根因**：watch 的空赛程健康检查只看「连续 N 轮 0 场」，
+  把「当天没比赛」和「接口坏了」混为一谈。
+- **修复**（`app/jobs/watch.py`）：达到阈值时先跑 `_espn_neighbors_have_games()`，
+  查前后各一天：
+  - 任一侧有赛程 → 判定休赛日，打日志、不告警，且本 slate 记录在
+    `rest_day_slate` 里不再重复探测；
+  - 两侧都空 → 保留原告警（真故障仍可发现）；
+  - 探针抛异常 → 返回 False（宁可告警，不吞真故障）。
+- **测试**：新增 `tests/test_watch_empty_slate.py` 3 例（休赛日、真故障、
+  探针异常），pytest **348 passed**。
+- **部署**：SFTP 直传 `/opt/nba-quant/app/jobs/watch.py` + 重启服务；
+  VPS 实跑 `_espn_neighbors_have_games("2026-12-09") == True`，确认按休赛日处理。
+  重启前的日志已备份为 `data/watch.log.pre-restart-*`。
