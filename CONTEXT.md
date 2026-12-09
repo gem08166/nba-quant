@@ -2095,3 +2095,21 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
 - **Windows 服务 / 计划任务**：无 nbaq 相关残留。
 - **电源设置保持不变**：AC 30 分钟、DC 15 分钟自动睡眠。本机已无常驻任务，
   睡眠不影响任何数据链路；如需本机长期在线（远程查看历史库），再单独调整。
+
+**10.109（2026-12-09）本机第三方自启也全部关闭**
+
+用户要求把日常软件的登录自启一并停掉（本机已不承担任何常驻任务，减少开机负载）。
+
+- **HKCU\...\Run 全清**（6 项）：`OneDrive`、`com.alicloud.smartdrive`（阿里云盘）、
+  `Microsoft.Lists`（OneDrive 同步服务）、`com.klingai.local.app`、`doubao`、
+  `MicrosoftEdgeAutoLaunch_*`。
+  备份：`data/startup-disabled-HKCU-Run-20261209.reg`（`reg import` 可整体恢复）。
+- **OneDrive 登录启动计划任务**：`OneDrive Startup Task-S-1-5-...` 置 Disabled
+  （只禁这一个；`OneDrive Reporting Task` / `Standalone Update Task` 是更新检查，
+  不产生登录自启，保留）。
+- **复核**：HKCU/HKLM 的 Run / RunOnce / Wow6432Node Run 均无残留；
+  `StartupApproved` 无条目；Startup 文件夹为空；HKLM Run 仅剩系统
+  `SecurityHealth`（未动）。
+- **未动**：电源计划（AC 30min / DC 15min 睡眠）、系统服务。
+- **注意**：本次只停「自启」，不杀已在运行的实例。OneDrive / 豆包 / KlingAI /
+  Edge 当前仍在本会话运行；下次登录不会再自动起来。
