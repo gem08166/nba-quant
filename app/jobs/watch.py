@@ -347,7 +347,8 @@ def run(interval: float | None = None, with_ingest: bool = True, once: bool = Fa
                 live_now = False
 
             # 滚球盘口快照（研究模块）：原样保存 market JSON，先不解释口径。
-            if with_ingest:
+            # 哨兵模式（VPS）跳过：hao 是博彩域名，境外机房 IP 会被 403。
+            if with_ingest and not SENTINEL_CLEAN:
                 try:
                     from ..ingest import hao as hao_live
 
