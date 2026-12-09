@@ -7,7 +7,7 @@ from datetime import date as date_cls, datetime, timedelta, timezone
 from .. import db
 from ..config import CI_TRIGGER_MINUTES, LIVE_INTERVAL, LOCAL_PUBLISH_LIVE, SENTINEL_CLEAN, WATCH_INTERVAL
 from ..dates import current_slate_date
-from ..ingest import service
+from ..ingest import espn, service
 from ..models import rapm, ratings
 from . import backup, notify, settle
 from .predict import predict_date
@@ -15,6 +15,27 @@ from .predict import predict_date
 # Data health: alert when the slate looks empty longer than this many loops
 # (ESPN outages / parser breakage otherwise go unnoticed for hours).
 EMPTY_SLATE_ALERT_LOOPS = 6
+
+
+def _espn_neighbors_have_games(slate: str) -> bool:
+    """空赛程健康探针：相邻比赛日有比赛 → 当天只是休赛日，不是接口故障。
+
+    NBA 每个赛季都有全联盟休赛日（2026-12-09 即如此），旧逻辑会把「0 场」
+    一律当成 ESPN 故障，连续 6 轮就误报。探针只查前后各一天，成本可忽略；
+    探针自身失败时返回 False（宁可告警，也不能把真故障吞掉）。
+    """
+    try:
+        day = date_cls.fromisoformat(slate)
+    except ValueError:
+        return False
+    for delta in (-1, 1):
+        probe = (day + timedelta(days=delta)).isoformat()
+        try:
+            if (espn.fetch_scoreboard(probe).get("events") or []):
+                return True
+        except Exception:  # noqa: BLE001 - 探针失败继续看另一侧
+            continue
+    return False
 
 # 哨兵导出合并间隔：VPS 每小时导出一次；本机常驻不重启时也要能持续合并，
 # 否则只有开机那一次补拉（VPS 夜间 5 分钟粒度的线移动就永远进不了本地库）。
@@ -225,6 +246,7 @@ def run(interval: float | None = None, with_ingest: bool = True, once: bool = Fa
     last_slate: str | None = None
     loop_failures = 0
     empty_slate_loops = 0
+    rest_day_slate = ""  # 已判定为休赛日的 slate：之后保持安静，不再探测/告警
     settle_pending: list[str] = []  # 还有未结算注单的历史比赛日
     was_live = False
     last_ci_trigger = 0.0
@@ -244,13 +266,27 @@ def run(interval: float | None = None, with_ingest: bool = True, once: bool = Fa
                 try:
                     stats = service.ingest_date(slate)
                     print(f"[watch] ingest {slate}: {stats}")
-                    # 数据健康：正常日子 ESPN 总有比赛；空赛程连续多轮说明接口/解析出问题
+                    # 数据健康：正常日子 ESPN 总有比赛；空赛程连续多轮说明接口/解析出问题。
+                    # 但全联盟休赛日也会是 0 场——用相邻比赛日做探针区分，避免误报。
                     if not stats.get("games"):
                         empty_slate_loops += 1
-                        if empty_slate_loops == EMPTY_SLATE_ALERT_LOOPS:
-                            _alert(f"赛程 {slate} 连续 {empty_slate_loops} 轮拉到 0 场比赛，请检查 ESPN 接口")
+                        if empty_slate_loops >= EMPTY_SLATE_ALERT_LOOPS and slate != rest_day_slate:
+                            if _espn_neighbors_have_games(slate):
+                                print(
+                                    f"[watch] 赛程 {slate} 连 {empty_slate_loops} 轮 0 场，"
+                                    "但相邻比赛日有赛程 → 判定为休赛日，后续不再告警"
+                                )
+                                rest_day_slate = slate
+                                empty_slate_loops = 0
+                            else:
+                                _alert(
+                                    f"赛程 {slate} 连续 {empty_slate_loops} 轮拉到 0 场比赛，"
+                                    "且相邻日期也没有赛程，请检查 ESPN 接口"
+                                )
+                                empty_slate_loops = 0
                     else:
                         empty_slate_loops = 0
+                        rest_day_slate = ""
                 except Exception as exc:  # noqa: BLE001
                     loop_failed = True
                     print(f"[watch] ingest failed: {exc}")
