@@ -2113,3 +2113,27 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
 - **未动**：电源计划（AC 30min / DC 15min 睡眠）、系统服务。
 - **注意**：本次只停「自启」，不杀已在运行的实例。OneDrive / 豆包 / KlingAI /
   Edge 当前仍在本会话运行；下次登录不会再自动起来。
+
+**10.110（2026-12-09）GitHub「Select an account」弹窗根治**
+
+- **现象**：每次 git 拉取/推送都弹 GitHub 账号选择框，选项里除了 `gem08166`
+  还多出一个 `x-access-token`。
+- **根因**：12-09 下午 GitHub 直连不稳（`github.com:443` 连接重置），我改用
+  `https://x-access-token:<token>@github.com/...` 形式重试推送十余次；GCM
+  （Git Credential Manager）把 URL 里的用户名 `x-access-token` 当成第二个账号
+  写进 Windows 凭据管理器：
+  `LegacyGeneric:target=git:https://x-access-token@github.com`。
+  之后任何 git 操作 GCM 都认为"有两个账号可选"，于是弹框。
+- **修复**：
+  1. `cmdkey /delete:"LegacyGeneric:target=git:https://x-access-token@github.com"`；
+  2. `git credential approve` 把 token 以 `username=gem08166` 正确写入
+     `LegacyGeneric:target=git:https://github.com`；
+  3. 关闭交互弹窗三重保险：
+     `git config --global credential.interactive false`、
+     `credential.guiPrompt false`、
+     用户环境变量 `GCM_INTERACTIVE=never` + `GIT_TERMINAL_PROMPT=0`。
+- **验证**：`git push origin main`（普通 remote，不带 token）rc=0，
+  `adf4edd..0979725` 推送成功，全程无 GCM 进程、无弹窗；
+  凭据列表只剩 `gem08166` 一条，remote URL 不含 token。
+- **教训**：以后 GitHub 抽风只重试普通 `git push`，**不要**把 token 拼进
+  remote URL——GCM 会把它当账号存下来，且不会自动清理。
