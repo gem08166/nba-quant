@@ -42,13 +42,21 @@ jobs:
         run: |
           mkdir -p data
           if git fetch origin data --depth=1 2>/dev/null; then
-            git show origin/data:nba.db > data/nba.db
-            echo "restored data/nba.db from origin/data"
+            if git cat-file -e origin/data:nba.db.gz 2>/dev/null; then
+              git show origin/data:nba.db.gz > data/nba.db.gz
+              gzip -dc data/nba.db.gz > data/nba.db
+              echo "restored data/nba.db from origin/data:nba.db.gz"
+            elif git cat-file -e origin/data:nba.db 2>/dev/null; then
+              git show origin/data:nba.db > data/nba.db
+              echo "restored data/nba.db from origin/data:nba.db (uncompressed legacy)"
+            fi
           fi
+          rm -f data/nba.db.gz
           if [ ! -s data/nba.db ]; then
             echo "::error::no database available. Seed the data branch once."
             exit 1
           fi
+          echo "db size: $(du -h data/nba.db | cut -f1)"
 
       - uses: actions/setup-python@v5
         with:
@@ -93,6 +101,8 @@ jobs:
       # 数据库快照 force-push 到 data 分支（单 commit，历史不增长）。
       # 注意：本 job 不提交 main（site/ 由 refresh-and-deploy 一天两次落库，
       # 避免主仓每天多出几十个 auto refresh 提交）。
+      # 2026-12-09：改存 nba.db.gz（gzip）——裸库 175MB 超过 GitHub 100MB 限制，
+      # 压缩后 ~26MB。恢复步骤会自动识别 .gz / 旧裸库两种格式。
       - name: Persist database to data branch
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -101,16 +111,17 @@ jobs:
           python -c "import sqlite3; c=sqlite3.connect('data/nba.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()"
           rm -rf "$RUNNER_TEMP/db-repo"
           mkdir -p "$RUNNER_TEMP/db-repo"
-          cp data/nba.db "$RUNNER_TEMP/db-repo/nba.db"
+          gzip -9 -c data/nba.db > "$RUNNER_TEMP/db-repo/nba.db.gz"
           python -m app.cli bets-export --out "$RUNNER_TEMP/db-repo/bets.json"
           cd "$RUNNER_TEMP/db-repo"
           git init -q
           git checkout -q -b data
-          git add nba.db bets.json
+          git add nba.db.gz bets.json
           git -c user.name="nba-quant-bot" -c user.email="nba-quant@users.noreply.github.com" \
             commit -q -m "db snapshot: $(date -u +%FT%TZ)"
           git push -q --force \
             "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data:data
+          echo "pushed nba.db.gz: $(du -h nba.db.gz | cut -f1)"
 
   deploy:
     needs: tick
