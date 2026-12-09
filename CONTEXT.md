@@ -2079,3 +2079,19 @@ CI 保持收敛（2026-11-18 实测 Pages 回到 −12.78）。后续若再出�
   目录约 480MB；磁盘 39G 用 14%。
 - **未解决**：本机 GitHub 直连不稳（`github.com:443` 连接重置，`api.github.com`
   正常），本次两个 commit 用 token URL 推送成功；VPS 侧 git 正常。
+
+**10.108（2026-12-09）本机开机自启全清 + 取消 18:30 自动关机**
+
+迁移 VPS 后的收尾。本机不再承担任何采集/服务职责，所以自启和定时关机一并撤除：
+
+- **AutoShutdown1830**：计划任务由 `Ready` 改为 `Disabled`（不是删除，便于恢复）。
+  复核：系统内已无任何 `shutdown` 动作的计划任务处于启用状态。
+- **Startup 文件夹**：`nbaq-serve.vbs` / `nbaq-watch.vbs`（早先迁移时已移走）外，
+  本次把剩余的 `Breeze TTS 2.lnk` 也移出。Startup 现在为空。
+  被移走的文件统一放在 `data/startup-disabled-*.bak`，需要恢复时移回
+  `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` 即可。
+- **注册表 Run**：无任何 nbaq/nba/quant 项；剩下的 OneDrive / 阿里云盘 /
+  KlingAI / 豆包 / Edge 自启为用户日常软件，未动。
+- **Windows 服务 / 计划任务**：无 nbaq 相关残留。
+- **电源设置保持不变**：AC 30 分钟、DC 15 分钟自动睡眠。本机已无常驻任务，
+  睡眠不影响任何数据链路；如需本机长期在线（远程查看历史库），再单独调整。
