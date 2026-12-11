@@ -133,13 +133,17 @@ def has_live_games(conn, slate: str) -> bool:
     )
 
 
-def stale_slate(conn, slate: str, days: int = 7, min_age_minutes: int = 60) -> str | None:
+def stale_slate(conn, slate: str, days: int = 7, min_age_minutes: int = 15) -> str | None:
     """最近 N 天内最早一个仍有未完赛比赛的 slate（用于修僵尸状态）。
 
     以该日最新一次 upsert（`games.updated_at`）做节流：刚补拉过的日期
     `min_age_minutes` 内不会再拉。这样常驻 watch 和 CI 的 `watch --once`
     （每 30 分钟一次）都不会重复打接口。
     返回 None 表示没有需要补拉的日期。
+
+    2026-12-11：阈值 60 → 15 分钟。原值导致「跨 slate 的晚场」终场后最多
+    延迟 1 小时才入库（实测 HOU@LAC 05:41 停在 Q4、06:23 才手动补到 121-113）。
+    赛中采样间隔是 2 分钟（LIVE_INTERVAL），15 分钟没更新基本可断定已终场。
     """
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=min_age_minutes)
     row = conn.execute(

@@ -78,7 +78,7 @@ def test_stale_slate_picks_oldest_nonfinal_within_window():
 
 
 def test_stale_slate_throttles_recently_refreshed_day():
-    """刚补拉过的日期 1 小时内不再拉：CI 的 watch --once 每 30 分钟一次也不会重复打接口。"""
+    """刚补拉过的日期 15 分钟内不再拉：CI 的 watch --once 每 30 分钟一次也不会重复打接口。"""
     from datetime import datetime, timezone
 
     from app.jobs.watch import stale_slate
@@ -98,4 +98,28 @@ def test_stale_slate_throttles_recently_refreshed_day():
     )
     assert stale_slate(conn, "2026-11-06") is None          # 刚拉过 → 跳过
     conn.execute("UPDATE games SET updated_at='2020-01-01T00:00:00+00:00' WHERE id='g1'")
-    assert stale_slate(conn, "2026-11-06") == "2026-11-04"  # 超过 1 小时 → 补拉
+    assert stale_slate(conn, "2026-11-06") == "2026-11-04"  # 超过 15 分钟 → 补拉
+
+
+def test_stale_slate_refreshes_after_15_minutes_not_60():
+    """跨 slate 晚场终场后，最多等 15 分钟就该补到终场比分（原 60 分钟太慢）。"""
+    from datetime import datetime, timedelta, timezone
+
+    from app.jobs.watch import stale_slate
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        "CREATE TABLE games (id TEXT PRIMARY KEY, slate_date TEXT, status TEXT, updated_at TEXT);"
+    )
+    # 16 分钟前最后一次实时更新：已经超过新阈值、但还在旧阈值 60 分钟内
+    sixteen_ago = (datetime.now(timezone.utc) - timedelta(minutes=16)).isoformat(timespec="seconds")
+    conn.execute(
+        "INSERT INTO games VALUES ('g1','2026-12-10','STATUS_IN_PROGRESS',?)", (sixteen_ago,)
+    )
+    assert stale_slate(conn, "2026-12-11") == "2026-12-10"
+
+    # 10 分钟前刚更新（赛中正常节奏）→ 不该补拉
+    ten_ago = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat(timespec="seconds")
+    conn.execute("UPDATE games SET updated_at=? WHERE id='g1'", (ten_ago,))
+    assert stale_slate(conn, "2026-12-11") is None
